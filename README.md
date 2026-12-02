@@ -1,8 +1,8 @@
 # ASL AI – Nhận diện chữ cái ngôn ngữ ký hiệu (ASL)
 
-Web chạy hoàn toàn trên trình duyệt, nhận diện bảng chữ cái ASL (A–Z, `space`, `del`) từ camera.
+Web chạy hoàn toàn trên trình duyệt, nhận diện bảng chữ cái ASL (A–Z, space, delete) từ camera.
 
-**Link web:** https://<ten-github>.github.io/Web_SignLanguage/  <!-- TODO: thay bằng link GitHub Pages của nhóm -->
+**Link web:** https://unirescue.github.io/ASL-Sign/  <!-- TODO: thay bằng link GitHub Pages của nhóm -->
 
 ## Nội dung trang web
 1. **Giới thiệu** – tên AI, làm được gì, dành cho ai
