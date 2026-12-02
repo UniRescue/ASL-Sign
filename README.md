@@ -22,12 +22,3 @@ Camera cần `https` hoặc `localhost`, nên không mở trực tiếp file b�
 python -m http.server 8000
 # mở http://localhost:8000
 ```
-
-## Thành viên
-| Họ tên | MSSV | Vai trò |
-|---|---|---|
-| ... | ... | ... |
-
-## Ảnh thành viên
-Ảnh đại diện nằm trong thư mục `avatars/` (`member1.png` … `member5.png`). Hiện đang là ảnh mẫu,
-mỗi bạn thay bằng ảnh của mình, giữ nguyên tên file. Nên dùng ảnh PNG vuông, khoảng 512×512 px.
