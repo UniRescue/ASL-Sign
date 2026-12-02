@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ASL AI – Nhận diện chữ cái ngôn ngữ ký hiệu bằng camera</title>
+  <meta name="description" content="ASL AI nhận diện bảng chữ cái ngôn ngữ ký hiệu Mỹ (ASL) trực tiếp trên trình duyệt bằng MediaPipe Hands và TensorFlow.js.">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/hands.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Climate+Crisis:YEAR@1979..2050&family=DM+Sans:wght@400;500;600;700&family=Be+Vietnam+Pro:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ice-1: #f4f8f9;
+      --ice-2: #e8f0f3;
+      --ice-3: #dae7ec;
+
+      --deep: #0a2e3d;
+      --water: #2b8499;
+      --water-light: #8fd0e0;
+      --heat: #ff5b3a;
+
+      --ink: var(--deep);
+      --muted: #4a6774;
+      --line: rgba(10, 46, 61, 0.14);
+
+      --font-body: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-display: "Climate Crisis", var(--font-body);
+      --font-heading: "Be Vietnam Pro", var(--font-body);
+
+      --pad-x: clamp(1.25rem, 5vw, 4rem);
+      --gutter: max(var(--pad-x), calc((100vw - 72rem) / 2));
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background: var(--ice-1);
+      color: var(--ink);
+      font-family: var(--font-body);
+      line-height: 1.6;
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: radial-gradient(rgba(10, 46, 61, 0.06) 1px, transparent 1px);
+      background-size: 28px 28px;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    ::selection {
+      background: var(--heat);
+      color: #fff;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--heat);
+      outline-offset: 4px;
+    }
+
+    .cursor-glow {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 420px;
+      height: 420px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(63, 155, 176, 0.14) 0%, transparent 70%);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 0;
+      transition: opacity 0.3s ease;
+    }
+
+    /* ==================== FLOATING NAVBAR ==================== */
+    .navbar-wrapper {
+      position: sticky;
+      top: 1rem;
+      z-index: 1000;
+      padding: 0 var(--gutter);
+      pointer-events: none;
+    }
+
+    .navbar {
+      pointer-events: auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      max-width: 72rem;
+      margin: 0 auto;
+      padding: 0.55rem 0.75rem 0.55rem 1.35rem;
+      background: rgba(244, 248, 249, 0.82);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      box-shadow: 0 10px 30px -10px rgba(10, 46, 61, 0.08);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .brand-title {
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-variation-settings: "YEAR" 1979;
+      font-size: 1.05rem;
+      letter-spacing: 0.2px;
+      color: var(--deep);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.95rem;
+      border-radius: 999px;
+      background: var(--ice-2);
+      border: 1px solid var(--line);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--deep);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-dot.active {
+      background: #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+      animation: pulse 2.2s infinite;
+    }
+
+    .status-dot.loading {
+      background: var(--water);
+      animation: pulse 1s infinite;
+    }
+
+    .status-dot.error {
+      background: var(--heat);
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.15); opacity: 0.7; }
+    }
+
+    /* ==================== MAIN LAYOUT ==================== */
+    main {
+      position: relative;
+      z-index: 1;
+      padding: 2.5rem var(--gutter) 4rem;
+    }
+
+    .section-head {
+      margin-bottom: 2rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+
+    .section-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--water);
+      margin-bottom: 0.45rem;
+    }
+
+    .section-label span {
+      color: var(--heat);
+    }
+
+    .section-head h1 {
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-variation-settings: "YEAR" 2000;
+      font-size: clamp(1.9rem, 4.5vw, 3.2rem);
+      line-height: 1.05;
+      color: var(--deep);
+    }
+
+    .section-head p {
+      color: var(--muted);
+      font-size: 0.98rem;
+      max-width: 26rem;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 2rem;
+      align-items: start;
+    }
+
+    .card {
+      background: rgba(232, 240, 243, 0.65);
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--line);
+      border-radius: 1.35rem;
+      padding: 1.5rem;
+      box-shadow: 0 16px 36px -14px rgba(10, 46, 61, 0.1);
+    }
+
+    /* ==================== CAMERA COLUMN ==================== */
+    .video-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: var(--deep);
+      border-radius: 1rem;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--line);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    .placeholder {
+      position: absolute;
+      text-align: center;
+      color: var(--ice-2);
+      padding: 1.5rem;
+    }
+
+    .placeholder-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+
+    .placeholder-sub {
+      font-size: 0.88rem;
+      color: var(--water-light);
+    }
+
+    .warning-banner {
+      position: absolute;
+      top: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--heat);
+      color: #fff;
+      padding: 0.4rem 1rem;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: none;
+      box-shadow: 0 8px 20px -4px rgba(255, 91, 58, 0.5);
+    }
+
+    .cam-controls {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 1.25rem;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    /* ==================== BUTTONS ==================== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.75rem 1.5rem;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 600;
+      border: 1.5px solid var(--deep);
+      cursor: pointer;
+      transition: transform 0.25s var(--ease-out), background 0.25s ease, box-shadow 0.25s ease, color 0.25s ease;
+    }
+
+    .btn-primary {
+      background: var(--deep);
+      color: var(--ice-1);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #06212c;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 24px -6px rgba(10, 46, 61, 0.35);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-outline {
+      background: transparent;
+      color: var(--deep);
+    }
+
+    .btn-outline:hover {
+      background: var(--ice-3);
+    }
+
+    .btn-heat {
+      background: transparent;
+      border-color: var(--heat);
+      color: var(--heat);
+    }
+
+    .btn-heat:hover {
+      background: var(--heat);
+      color: #fff;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-label input {
+      accent-color: var(--heat);
+      width: 1rem;
+      height: 1rem;
+      cursor: pointer;
+    }
+
+    /* ==================== RIGHT COLUMN ==================== */
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--water);
+      margin-bottom: 0.9rem;
+    }
+
+    .prediction-display {
+      text-align: center;
+      padding: 1.5rem 1rem;
+      background: var(--deep);
+      color: var(--ice-1);
+      border-radius: 1rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .prediction-display::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+      background-size: 18px 18px;
+      pointer-events: none;
+    }
+
+    #result {
+      position: relative;
+      font-family: var(--font-display);
+      font-weight: 400;
+      font-variation-settings: "YEAR" 2020;
+      font-size: 4rem;
+      line-height: 1.1;
+      min-height: 4.5rem;
+      color: var(--ice-1);
+    }
+
+    .conf-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 1.1rem;
+      margin-bottom: 0.45rem;
+    }
+
+    #confValue {
+      color: var(--deep);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: var(--ice-3);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--water), var(--heat));
+      border-radius: 999px;
+      transition: width 0.15s var(--ease-out);
+    }
+
+    .sentence-box {
+      width: 100%;
+      min-height: 6.5rem;
+      background: var(--ice-1);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      padding: 1rem 1.15rem;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--deep);
+      word-wrap: break-word;
+      margin-bottom: 1rem;
+    }
+
+    .sentence-box.empty {
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 500;
+      letter-spacing: 0;
+    }
+
+    .sentence-actions {
+      display: flex;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+    }
+
+    .sentence-actions .btn {
+      flex: 1;
+      padding: 0.6rem 1rem;
+      font-size: 0.85rem;
+    }
+
+
+
+    /* ==================== CAMERA STATUS ==================== */
+    .cam-status {
+      position: absolute; left: 0.75rem; right: 0.75rem; bottom: 0.75rem;
+      display: none; align-items: center; gap: 0.6rem;
+      padding: 0.65rem 0.95rem; border-radius: 0.9rem;
+      font-size: 0.95rem; font-weight: 600; line-height: 1.35; color: #fff;
+      -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+      box-shadow: 0 8px 20px -8px rgba(0,0,0,0.4);
+    }
+    .cam-status.show { display: flex; }
+    .cam-status .ico { flex: none; font-size: 1.25rem; }
+    .cam-status.info { background: rgba(43, 132, 153, 0.92); }
+    .cam-status.warn { background: rgba(214, 122, 20, 0.94); }
+    .cam-status.bad  { background: rgba(255, 91, 58, 0.94); }
+    .cam-status.ok   { background: rgba(16, 150, 105, 0.94); }
+    .cam-status small { display: block; font-weight: 500; opacity: 0.92; font-size: 0.85rem; }
+
+    /* ==================== NAV LINKS ==================== */
+    .nav-links { display: flex; gap: 0.25rem; }
+    .nav-links a {
+      padding: 0.4rem 0.8rem; border-radius: 999px; font-size: 0.88rem; font-weight: 600;
+      color: var(--muted); text-decoration: none; transition: background 0.2s, color 0.2s;
+    }
+    .nav-links a:hover { background: var(--ice-3); color: var(--deep); }
+
+    section[id] { scroll-margin-top: 5.5rem; }
+    .block { margin-top: 5rem; }
+    .block > .section-head { margin-bottom: 1.75rem; }
+
+    /* Climate Crisis không có chữ có dấu tiếng Việt -> tiêu đề tiếng Việt dùng Be Vietnam Pro để không bị lẫn font */
+    .section-head h2 {
+      font-family: var(--font-heading); font-weight: 800; letter-spacing: -0.02em;
+      font-size: clamp(1.7rem, 4vw, 2.6rem); line-height: 1.15; color: var(--deep);
+    }
+
+    /* ==================== HERO / GIỚI THIỆU ==================== */
+    .hero-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; }
+    .info-card h3 { font-size: 1.1rem; margin-bottom: 0.5rem; color: var(--deep); }
+    .info-card p, .info-card li { color: var(--muted); font-size: 1rem; }
+    .info-card ul { padding-left: 1.2rem; }
+    .info-card li + li { margin-top: 0.35rem; }
+    .tag { display: inline-block; padding: 0.15rem 0.6rem; margin: 0 0.25rem 0.3rem 0; border-radius: 999px;
+           background: var(--ice-1); border: 1px solid var(--line); font-size: 0.85rem; font-weight: 600; color: var(--deep); }
+    .tech-row { margin-top: 1.25rem; }
+    .tech-row .tag { background: var(--deep); color: var(--ice-1); border-color: var(--deep); }
+
+    /* ==================== HƯỚNG DẪN ==================== */
+    .guide-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    .guide-item { display: flex; gap: 1rem; }
+    .guide-num {
+      flex: none; width: 2.4rem; height: 2.4rem; border-radius: 50%; background: var(--deep); color: var(--ice-1);
+      display: grid; place-items: center; font-weight: 700;
+    }
+    .guide-item h3 { font-size: 1.05rem; margin-bottom: 0.25rem; }
+    .guide-item p { color: var(--muted); font-size: 1rem; }
+    .distance-bar {
+      margin-top: 1.25rem; display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 0.5rem; text-align: center;
+      font-size: 0.9rem; font-weight: 600;
+    }
+    .distance-bar div { padding: 0.6rem 0.4rem; border-radius: 0.75rem; border: 1px solid var(--line); }
+    .d-bad { background: rgba(255, 91, 58, 0.1); color: #b6381d; }
+    .d-ok { background: rgba(16, 185, 129, 0.14); color: #0b7a57; }
+    .tip-box {
+      margin-top: 1.25rem; padding: 1rem 1.15rem; border-radius: 1rem; background: var(--ice-1);
+      border: 1px dashed var(--water);
+    }
+    .tip-box h3 { font-size: 1rem; margin-bottom: 0.4rem; }
+    .tip-box ul { padding-left: 1.2rem; color: var(--muted); }
+    .tip-box li + li { margin-top: 0.3rem; }
+
+    /* ==================== AI SAI KHI NÀO ==================== */
+    .fail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+    .fail-card h3 { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 1.1rem; margin-bottom: 0.5rem; }
+    .pair { font-family: var(--font-heading); font-weight: 700; letter-spacing: 0.01em;
+            background: var(--deep); color: var(--ice-1); padding: 0.1rem 0.7rem; border-radius: 0.6rem; font-size: 1rem; }
+    .fail-card p { color: var(--muted); font-size: 1rem; }
+    .fail-card .fix { margin-top: 0.6rem; font-size: 0.95rem; color: var(--deep); font-weight: 600; }
+    .fail-card .fix span { color: var(--heat); }
+
+    /* ==================== THÀNH VIÊN ==================== */
+    .team-grid {
+      --gap: 1.25rem;
+      display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap);
+    }
+    /* Mặc định (điện thoại): 2 thẻ / hàng, thẻ lẻ ở giữa */
+    .member {
+      flex: 0 1 calc((100% - var(--gap)) / 2);
+      display: flex; flex-direction: column; align-items: center; text-align: center;
+      padding: 1.5rem 1rem;
+      transition: transform 0.3s var(--ease-out), box-shadow 0.3s ease;
+    }
+    .member:hover { transform: translateY(-4px); box-shadow: 0 22px 40px -14px rgba(10, 46, 61, 0.18); }
+    .avatar {
+      position: relative; overflow: hidden;
+      width: 15rem; height: 15rem; border-radius: 50%; margin-bottom: 1.1rem; flex: none;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--water), var(--deep)); color: #fff;
+      font-weight: 700; font-size: 3rem; box-shadow: 0 0 0 5px var(--ice-1), 0 0 0 6px var(--line);
+    }
+    .avatar::before { content: attr(data-initial); }            /* chữ cái dự phòng khi chưa có ảnh */
+    .avatar img {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; object-position: center top; display: block;
+    }
+    .member h3 { font-size: 1.05rem; line-height: 1.3; margin-bottom: 0.35rem; }
+    .member .role {
+      display: inline-block; padding: 0.2rem 0.7rem; border-radius: 999px; margin-bottom: 0.6rem;
+      background: var(--ice-1); border: 1px solid var(--line);
+      color: var(--water); font-weight: 600; font-size: 0.85rem; line-height: 1.35;
+    }
+    .member .mssv {
+      margin-top: auto; padding-top: 0.6rem; width: 100%; border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 0.92rem; font-variant-numeric: tabular-nums;
+    }
+    /* Máy tính bảng: 3 + 2 (hàng dưới căn giữa) */
+    @media (min-width: 700px) {
+      .member { flex-basis: calc((100% - 2 * var(--gap)) / 3); }
+    }
+    /* Máy tính: 5 thẻ trên một hàng */
+    @media (min-width: 1100px) {
+      .member { flex-basis: calc((100% - 4 * var(--gap)) / 5); }
+    }
+    @media (max-width: 699px) {
+      .avatar { width: 7.5rem; height: 7.5rem; font-size: 2.6rem; }
+    }
+    /* Màn rất hẹp: 1 thẻ / hàng */
+    @media (max-width: 420px) {
+      .member { flex-basis: 100%; }
+    }
+
+    footer {
+      position: relative; z-index: 1; padding: 2rem var(--gutter) 3rem; border-top: 1px solid var(--line);
+      color: var(--muted); font-size: 0.92rem; display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+    }
+    footer a { color: var(--water); font-weight: 600; }
+
+    /* ==================== DEMO: TOP-3 + GIỮ TAY ==================== */
+    .top3 { margin-top: 1.1rem; display: grid; gap: 0.5rem; }
+    .top3-row { display: grid; grid-template-columns: 3.6rem 1fr 3.4rem; align-items: center; gap: 0.6rem; font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+    .top3-row .bar { height: 6px; background: var(--ice-3); border-radius: 999px; overflow: hidden; }
+    .top3-row .bar i { display: block; height: 100%; width: 0; background: var(--water); transition: width 0.15s; }
+    .top3-row b { color: var(--deep); text-align: right; }
+    .hold-label { margin-top: 1.1rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+    .hold-track { margin-top: 0.4rem; height: 6px; background: var(--ice-3); border-radius: 999px; overflow: hidden; }
+    .hold-fill { height: 100%; width: 0; background: #10b981; transition: width 0.1s linear; }
+    .hint-line { margin-top: 0.9rem; font-size: 0.9rem; color: var(--muted); }
+
+
+    /* ==================== GIỮ KÍCH THƯỚC CỐ ĐỊNH (không nhảy layout) ==================== */
+    .status-pill { max-width: 60vw; white-space: nowrap; }
+    .status-pill #statusText { overflow: hidden; text-overflow: ellipsis; }
+    #result { height: 4.5rem; min-height: 0; overflow: hidden; }
+    .top3 { height: 5.6rem; overflow: hidden; align-content: start; }
+    .sentence-box { height: 6.5rem; min-height: 0; overflow-y: auto; }
+    .video-wrapper { contain: layout paint; }
+    .cam-status { max-height: 40%; overflow: hidden; }
+    .hint-line, .hold-label { min-height: 1.3em; }
+
+    @media (max-width: 900px) {
+      .hero-grid, .guide-grid, .fail-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .block { margin-top: 3.5rem; }
+    }
+    @media (max-width: 600px) {
+      body { font-size: 1.0625rem; }
+      #result { font-size: 3.2rem; }
+      .cam-controls .btn { width: 100%; }
+      .sentence-actions .btn { flex: 1 1 100%; }
+    }
+    p, li, h1, h2, h3 { overflow-wrap: anywhere; }
+
+    /* ==================== RESPONSIVE ==================== */
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .navbar-wrapper { padding: 0 0.75rem; top: 0.65rem; }
+      .navbar { padding: 0.45rem 0.6rem 0.45rem 1rem; }
+      .brand-title { font-size: 0.92rem; }
+      .status-pill { font-size: 0.78rem; padding: 0.3rem 0.75rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cursor-glow { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="cursor-glow" id="cursorGlow"></div>
+
+  <div class="navbar-wrapper">
+    <nav class="navbar">
+      <div class="brand">
+        <span class="brand-title">ASL AI</span>
+      </div>
+      <div class="nav-links">
+        <a href="#gioi-thieu">Giới thiệu</a>
+        <a href="#dung-thu">Dùng thử</a>
+        <a href="#huong-dan">Hướng dẫn</a>
+        <a href="#ai-sai">AI sai khi nào?</a>
+        <a href="#thanh-vien">Thành viên</a>
+      </div>
+      <div class="status-pill">
+        <span id="statusDot" class="status-dot"></span>
+        <span id="statusText">Sẵn sàng khởi động</span>
+      </div>
+    </nav>
+  </div>
+
+  <main>
+    <!-- ============ 1. GIỚI THIỆU ============ -->
+    <section id="gioi-thieu">
+      <div class="section-head">
+        <div>
+          <div class="section-label"><span>01</span> — Giới thiệu</div>
+          <h1>ASL AI</h1>
+        </div>
+        <p>Trợ lý AI đọc bảng chữ cái ngôn ngữ ký hiệu Mỹ (ASL) qua camera, ngay trên trình duyệt.</p>
+      </div>
+      <div class="hero-grid">
+        <div class="card info-card">
+          <h3>Tên AI</h3>
+          <p><strong>ASL AI</strong> — mô hình nhận diện chữ cái ngôn ngữ ký hiệu ASL từ hình dạng bàn tay.</p>
+        </div>
+        <div class="card info-card">
+          <h3>Làm được việc gì?</h3>
+          <ul>
+            <li>Nhận ra 26 chữ cái A–Z cùng 2 ký hiệu <b>space</b> (dấu cách) và <b>del</b> (xóa).</li>
+            <li>Hiện chữ AI đoán cùng tỉ lệ % tự tin theo thời gian thực.</li>
+            <li>Tự ghép các chữ thành văn bản, có nút đọc to và sao chép.</li>
+          </ul>
+        </div>
+        <div class="card info-card">
+          <h3>Dành cho ai?</h3>
+          <ul>
+            <li>Người mới học ASL muốn tự luyện và kiểm tra tay mình làm đúng chưa.</li>
+            <li>Giáo viên, bạn bè, người thân muốn làm quen với ngôn ngữ ký hiệu.</li>
+            <li>Bất kỳ ai tò mò về cách AI nhìn bàn tay.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="tech-row">
+        <span class="tag">MediaPipe Hands</span>
+        <span class="tag">TensorFlow.js</span>
+        <span class="tag">MLP 63 → 128 → 64 → 28</span>
+        <span class="tag">Chạy 100% trên máy bạn</span>
+      </div>
+      <p class="hint-line">Cách hoạt động: MediaPipe tìm 21 điểm mốc trên bàn tay, rồi mạng MLP nhỏ dùng 63 số (x, y, z của 21 điểm) để đoán chữ cái. Hình ảnh từ camera không được gửi đi đâu cả.</p>
+    </section>
+
+    <!-- ============ 2. KHUNG DÙNG THỬ ============ -->
+    <section id="dung-thu" class="block">
+    <div class="section-head">
+      <div>
+        <div class="section-label"><span>02</span> — Dùng thử</div>
+        <h2>Khung dùng thử</h2>
+      </div>
+      <p>Bật camera, đưa tay vào khung hình và xem AI đoán chữ nào, tỉ lệ bao nhiêu %.</p>
+    </div>
+
+    <div class="workspace">
+      <!-- Cột trái: Webcam -->
+      <section class="card">
+        <div class="video-wrapper">
+          <div id="placeholder" class="placeholder">
+            <div class="placeholder-title">Webcam chưa bật</div>
+            <div class="placeholder-sub">Bấm nút bên dưới để bắt đầu nhận diện</div>
+          </div>
+          <video id="webcam" style="display:none;" playsinline></video>
+          <canvas id="output" width="640" height="480"></canvas>
+          <div id="warningBanner" class="warning-banner">Chỉ sử dụng 1 bàn tay!</div>
+          <div id="camStatus" class="cam-status" role="status" aria-live="polite"><span class="ico" id="camIco"></span><div id="camMsg"></div></div>
+        </div>
+
+        <div class="cam-controls">
+          <button id="startBtn" class="btn btn-primary" onclick="toggleCamera()">Bật Webcam &amp; Bắt đầu</button>
+          <label class="toggle-label">
+            <input type="checkbox" id="autoTypeToggle" checked>
+            Tự động ghép chữ (giữ yên tay)
+          </label>
+        </div>
+      </section>
+
+      <!-- Cột phải: Kết quả & Ghép câu -->
+      <aside class="right-col">
+        <div class="card">
+          <div class="card-label">Ký hiệu hiện tại</div>
+          <div class="prediction-display">
+            <div id="result">--</div>
+          </div>
+          <div class="conf-row">
+            <span>Độ tự tin</span>
+            <span id="confValue">0.0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="confBar" class="progress-fill"></div>
+          </div>
+          <div class="top3" id="top3"></div>
+          <div class="hold-label">Giữ yên ký hiệu để ghép chữ</div>
+          <div class="hold-track"><div id="holdFill" class="hold-fill"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-label">Văn bản đã nhận diện</div>
+          <div id="sentenceBox" class="sentence-box empty">
+            Các chữ cái sẽ xuất hiện ở đây khi bạn giữ ký hiệu...
+          </div>
+          <div class="sentence-actions">
+            <button class="btn btn-outline" onclick="speakSentence()">Đọc</button>
+            <button class="btn btn-outline" onclick="copySentence()">Sao chép</button>
+            <button class="btn btn-heat" onclick="clearSentence()">Xóa hết</button>
+          </div>
+        </div>
+      </aside>
+    </div>
+    </section>
+
+    <!-- ============ 3. HƯỚNG DẪN DÙNG ============ -->
+    <section id="huong-dan" class="block">
+      <div class="section-head">
+        <div>
+          <div class="section-label"><span>03</span> — Hướng dẫn</div>
+          <h2>Hướng dẫn dùng</h2>
+        </div>
+        <p>Làm đúng 4 bước này để AI đoán chính xác nhất.</p>
+      </div>
+      <div class="guide-grid">
+        <div class="card guide-item"><div class="guide-num">1</div><div>
+          <h3>Cho phép camera</h3>
+          <p>Bấm “Bật Webcam &amp; Bắt đầu” rồi chọn Cho phép. Trang cần mở bằng https (hoặc localhost) thì trình duyệt mới cho dùng camera.</p></div></div>
+        <div class="card guide-item"><div class="guide-num">2</div><div>
+          <h3>Đưa một bàn tay vào khung</h3>
+          <p>Chỉ dùng <b>1 bàn tay</b>. Giữ cả bàn tay (kể cả cổ tay) nằm trọn trong khung, lòng bàn tay hoặc mặt ngoài quay về phía camera như hình ASL chuẩn.</p></div></div>
+        <div class="card guide-item"><div class="guide-num">3</div><div>
+          <h3>Đứng đúng khoảng cách</h3>
+          <p>Cách camera khoảng <b>40–60 cm</b> (một sải tay). Bàn tay nên chiếm khoảng 1/3 chiều cao khung hình.</p></div></div>
+        <div class="card guide-item"><div class="guide-num">4</div><div>
+          <h3>Giữ yên để ghép chữ</h3>
+          <p>Giữ yên ký hiệu cho đến khi thanh “Giữ yên ký hiệu” đầy, chữ sẽ được thêm vào văn bản. Làm ký hiệu <b>space</b> để cách chữ, <b>del</b> để xóa.</p></div></div>
+      </div>
+      <div class="distance-bar">
+        <div class="d-bad">Quá gần: tay bị cắt khỏi khung</div>
+        <div class="d-ok">Vừa đủ: 40–60 cm</div>
+        <div class="d-bad">Quá xa: tay nhỏ, AI khó thấy</div>
+      </div>
+      <div class="tip-box">
+        <h3>Mẹo để AI đoán đúng</h3>
+        <ul>
+          <li>Bật đủ sáng, ánh sáng đến từ phía trước; tránh ngược sáng (đứng trước cửa sổ).</li>
+          <li>Dùng nền đơn giản, ít màu lẫn với màu da.</li>
+          <li>Tay giữ chậm và rõ từng ngón; không vẫy tay khi đang làm ký hiệu.</li>
+          <li>Nếu hiện dấu “?”, nghĩa là AI chưa chắc (dưới 70%): thử chỉnh lại ngón tay hoặc nhích tay ra giữa khung.</li>
+          <li>Xem trên điện thoại: xoay ngang màn hình sẽ thấy khung hình rộng hơn.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============ 4. AI SAI KHI NÀO? ============ -->
+    <section id="ai-sai" class="block">
+      <div class="section-head">
+        <div>
+          <div class="section-label"><span>04</span> — Giới hạn của AI</div>
+          <h2>AI sai khi nào?</h2>
+        </div>
+        <p>AI không hoàn hảo. Đây là các trường hợp dễ đoán sai và cách tránh.</p>
+      </div>
+      <!-- TODO (nhóm): thay/bổ sung bằng các trường hợp sai mà nhóm tự test được, kèm tỉ lệ % nếu có. -->
+      <div class="fail-grid">
+        <article class="card fail-card">
+          <h3><span class="pair">M · N · S · T · A · E</span> Các ký hiệu nắm tay</h3>
+          <p>Cả 6 chữ đều là bàn tay nắm lại, chỉ khác vị trí ngón cái và độ cuộn của ngón. Các điểm mốc gần như trùng nhau nên AI hay nhầm lẫn giữa chúng.</p>
+          <p class="fix"><span>Mẹo:</span> xoay tay nghiêng nhẹ để thấy rõ ngón cái nằm ở đâu.</p>
+        </article>
+        <article class="card fail-card">
+          <h3><span class="pair">U · V · R</span> Hai ngón giơ lên</h3>
+          <p>U khép hai ngón, V tách ra, R bắt chéo. Nếu khoảng cách hai ngón nhỏ hoặc tay hơi nghiêng, AI dễ đoán sang chữ bên cạnh.</p>
+          <p class="fix"><span>Mẹo:</span> tách hoặc khép hai ngón thật rõ ràng.</p>
+        </article>
+        <article class="card fail-card">
+          <h3><span class="pair">K · P · H · G</span> Ký hiệu hướng ngang</h3>
+          <p>Các chữ này giống nhau về hình ngón nhưng khác hướng bàn tay; khi quay ngang hoặc úp xuống, tọa độ z của MediaPipe kém ổn định hơn.</p>
+          <p class="fix"><span>Mẹo:</span> giữ tay đúng hướng như hình ASL chuẩn và đừng che ngón bằng cổ tay.</p>
+        </article>
+        <article class="card fail-card">
+          <h3><span class="pair">J · Z</span> Ký hiệu có chuyển động</h3>
+          <p>Trong ASL thật, J và Z được tạo ra bằng cách vẽ đường cong trong không khí. AI này chỉ nhìn từng khung hình tĩnh nên không thấy được chuyển động, chỉ đoán theo hình dạng bàn tay.</p>
+          <p class="fix"><span>Mẹo:</span> giữ yên hình dạng ban đầu của chữ để AI nhận.</p>
+        </article>
+        <article class="card fail-card">
+          <h3><span class="pair">Môi trường</span> Ánh sáng &amp; nền</h3>
+          <p>Thiếu sáng, ngược sáng, nền có màu giống màu da hoặc có người khác chen vào khung có thể khiến MediaPipe không bắt được tay, hoặc bắt sai.</p>
+          <p class="fix"><span>Mẹo:</span> đủ sáng, nền đơn giản, chỉ một người trong khung.</p>
+        </article>
+        <article class="card fail-card">
+          <h3><span class="pair">2 tay</span> Hai bàn tay cùng lúc</h3>
+          <p>Mô hình chỉ học ký hiệu một tay. Khi có hai bàn tay, web hiện cảnh báo và tạm dừng dự đoán thay vì đoán bừa.</p>
+          <p class="fix"><span>Mẹo:</span> hạ tay còn lại xuống khỏi khung hình.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ 5. THÀNH VIÊN NHÓM ============ -->
+    <section id="thanh-vien" class="block">
+      <div class="section-head">
+        <div>
+          <div class="section-label"><span>05</span> — Nhóm thực hiện</div>
+          <h2>Thành viên nhóm</h2>
+        </div>
+        <p>CSC00004 – Nhập môn Công nghệ Thông tin · Đồ án 2</p>
+      </div>
+      <!-- TODO (nhóm): sửa tên, MSSV, vai trò của từng thành viên; thêm/bớt thẻ .member cho đủ số người. -->
+      <div class="team-grid">
+        <div class="card member"><div class="avatar" data-initial="A"><img src="https://scontent-sin2-2.xx.fbcdn.net/v/t1.15752-9/912322562_1838366540816166_632264797825753591_n.jpg?stp=dst-jpg_tt6&cstp=mx4096x2730&ctp=s2048x2048&_nc_cat=109&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=9f807c&_nc_eui2=AeGgUCzgY6NnwaHTVBJXV0RZ-nbQocHsFy_6dtChwewXLw73Ev32uVHqCHVjIiP3_QoTMvP0kJwZ1FWyxOysldrA&_nc_ohc=4p9cEQC1iT8Q7kNvwGXhiIG&_nc_oc=AdpkBMqaU4WqrHzuTSCjQivk6edAtTPaROPwSDXfuBWORCP8_CU2iJVCEuhOhYcBtfqoC2buVxhnAz-P25ydqOJe&_nc_zt=23&_nc_ht=scontent-sin2-2.xx&_nc_ss=7a2a8&oh=03_Q7cD6wHbhf2LJIHwtGxtqK1In6h9gzEprpbX9_Ctt9MkvB9YEQ&oe=6B25ED4D" alt="Ảnh đại diện thành viên A" width="1024" height="1024" loading="lazy" onerror="this.remove()"></div><h3>Huỳnh Thị Thanh Vân</h3><div class="role">Trưởng nhóm &amp; kiểm thử dữ liệu</div><div class="mssv">MSSV: 26127498</div></div>
+        <div class="card member"><div class="avatar" data-initial="B"><img src="https://scontent-sin11-1.xx.fbcdn.net/v/t1.15752-9/912264966_1857860578881295_2581936059088561418_n.jpg?stp=dst-jpg_tt6&cstp=mx459x380&ctp=s459x380&_nc_cat=105&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=9f807c&_nc_eui2=AeFCnNq3ILOZUU0YQS5qg6fc9LRjys7KlgP0tGPKzsqWA2mADZHvOwyiZVuokURjCA1RX4eiknWXKXZyNMpplLPW&_nc_ohc=EzEyXFnBv1oQ7kNvwG9yohw&_nc_oc=AdqYS8kX88rbKac8yvF6Fe_4CKXbT-T5fy_2biHVQtZ9dYYf6LzLEzBnT_qgDVbD_akvdUrj4ZEmZIlclRHv79I_&_nc_zt=23&_nc_ht=scontent-sin11-1.xx&_nc_ss=7a2a8&oh=03_Q7cD6wGfRfoN3KjqVr7bfpKZqEPFZjjYmE1SHogiL3hKEgpwCw&oe=6B25EA1D" alt="Ảnh đại diện thành viên B" width="512" height="512" loading="lazy" onerror="this.remove()"></div><h3>Đào Ngọc Quỳnh Anh</h3><div class="role">Huấn luyện mô hình AI</div><div class="mssv">MSSV: 26127014</div></div>
+        <div class="card member"><div class="avatar" data-initial="C"><img src="https://scontent.fsgn8-4.fna.fbcdn.net/v/t39.30808-6/861163357_1143198368530780_7551376958213768000_n.jpg?stp=dst-jpg_tt6&cstp=mx1920x1933&ctp=s1920x1933&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=6ee11a&_nc_eui2=AeFyOS0yxaDr1ojASSfJ0Z9uhHVViRjHNFGEdVWJGMc0Ub6pCWiiq9v86HhWX2Qf-2Sak4KOKctJyCtaC_bIF-ha&_nc_ohc=E8UZboqkNxcQ7kNvwFsd5TG&_nc_oc=AdqzBoFh8OgOdSV-HTagyyePqZ7r5w8JwS9K1hvyuDsADVXoNlgLcurK1aTv8DgWs6c&_nc_zt=23&_nc_ht=scontent.fsgn8-4.fna&_nc_gid=rg-ysV0M15MG0fd-JJlEfQ&_nc_ss=7b3a8&oh=00_AQVeDPy_JRBswLGLaSmjx0Re32xfs18UyVfnD_33zIF3kQ&oe=6B1636A0" alt="Ảnh đại diện thành viên C" width="512" height="512" loading="lazy" onerror="this.remove()"></div><h3>Liêu Minh Thy</h3><div class="role">kiểm thử dữ liệu &amp; báo cáo</div><div class="mssv">MSSV: 26127449</div></div>
+        <div class="card member"><div class="avatar" data-initial="D"><img src="avatars/nhan.jpg" alt="Ảnh đại diện thành viên D" width="512" height="512" loading="lazy" onerror="this.remove()"></div><h3>Hà Thiện Nhân</h3><div class="role">Giao diện website</div><div class="mssv">MSSV: 26127329</div></div>
+        <div class="card member"><div class="avatar" data-initial="E"><img src="https://scontent-sin11-2.xx.fbcdn.net/v/t1.15752-9/913886432_1732213835290938_3819832643534450005_n.jpg?stp=dst-jpg_tt6&cstp=mx960x960&ctp=s960x960&_nc_cat=110&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=9f807c&_nc_eui2=AeHhIwqcNupfjq50fQvXDLMSBu2S6p9kUDcG7ZLqn2RQN-jcXFr3LfGL9Z9xH8lZeMhmav3N0m-tHYeo5s7xOKpD&_nc_ohc=8aaaBpVehj4Q7kNvwH868nt&_nc_oc=AdqxjmdExgpU6vjhrE0R6vcTo6_fnj3E-zZRnXuWfzUpczBeESpEJMvdndC7Q2g0Zh402jgXfGerOkKbqT43SzxF&_nc_zt=23&_nc_ht=scontent-sin11-2.xx&_nc_ss=7a2a8&oh=03_Q7cD6wGWmzWZ7Jj-LGXEt7RP_YX_xOoRK43RNr6M-xPIQCI0IQ&oe=6B25EBAB" alt="Ảnh đại diện thành viên E" width="512" height="512" loading="lazy" onerror="this.remove()"></div><h3>Dương Trí Hưng</h3><div class="role">Kiểm thử &amp; GitHub</div><div class="mssv">MSSV: 26127146</div></div>
+      </div>
+    </section>  
+  </main>
+
+  <footer>
+    <span>Khoa Công nghệ Thông tin, Trường ĐH Khoa học Tự nhiên, ĐHQG-HCM</span>
+  </footer>
+
+  <script>
+    // Cursor ambient glow
+    const glow = document.getElementById('cursorGlow');
+    window.addEventListener('mousemove', (e) => {
+      glow.style.left = e.clientX + 'px';
+      glow.style.top = e.clientY + 'px';
+    });
+
+    const CLASSES = [
+      'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M',
+      'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z',
+      'del', 'space'
+    ];
+
+    let mlpModel;
+    let sentence = "";
+    let stableLabel = "";
+    let stableCount = 0;
+    let lastAddedTime = 0;
+    const STABLE_FRAMES = 15;
+    const COOLDOWN_MS = 1800;
+
+    const videoEl = document.getElementById('webcam');
+    const canvasEl = document.getElementById('output');
+    const ctx = canvasEl.getContext('2d');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const warningBanner = document.getElementById('warningBanner');
+
+    function setStatus(type, text) {
+      statusDot.className = 'status-dot ' + type;
+      statusText.innerText = text;
+    }
+
+    function updateSentenceUI() {
+      const box = document.getElementById('sentenceBox');
+      if (sentence.length === 0) {
+        box.className = 'sentence-box empty';
+        box.innerText = 'Các chữ cái sẽ xuất hiện ở đây khi bạn giữ ký hiệu...';
+      } else {
+        box.className = 'sentence-box';
+        box.innerText = sentence;
+      }
+    }
+
+    function clearSentence() {
+      sentence = "";
+      updateSentenceUI();
+    }
+
+    function copySentence() {
+      if (!sentence) return;
+      navigator.clipboard.writeText(sentence);
+      setStatus('active', 'Đã sao chép!');
+      setTimeout(() => setStatus('active', 'Đang nhận diện'), 1500);
+    }
+
+    function speakSentence() {
+      if (!sentence) return;
+      const utter = new SpeechSynthesisUtterance(sentence);
+      utter.lang = 'en-US';
+      window.speechSynthesis.speak(utter);
+    }
+
+    let hands = null;
+    let camera = null;
+    let running = false;
+    const CONF_THRESHOLD = 70;
+
+    const resultEl = document.getElementById('result');
+    const confValueEl = document.getElementById('confValue');
+    const confBarEl = document.getElementById('confBar');
+    const holdFillEl = document.getElementById('holdFill');
+    const top3El = document.getElementById('top3');
+    const startBtn = document.getElementById('startBtn');
+
+
+    // ===== Trạng thái camera / bàn tay =====
+    const camStatusEl = document.getElementById('camStatus');
+    const camIcoEl = document.getElementById('camIco');
+    const camMsgEl = document.getElementById('camMsg');
+    const ICONS = { info: '✋', warn: '⚠️', bad: '🚫', ok: '✅' };
+    let lastCamKey = '';
+    let lastHandTime = 0;
+    let noHandSince = 0;
+
+    let lastCamChange = 0;
+    function setCam(type, title, detail) {
+      const key = type + title + (detail || '');
+      if (key === lastCamKey) return;
+      const now = Date.now();
+      // tắt camera (type rỗng) thì đổi ngay; còn lại giãn tối thiểu 300ms giữa 2 lần đổi
+      if (type && now - lastCamChange < 300) return;
+      lastCamChange = now;
+      lastCamKey = key;
+      if (!type) { camStatusEl.className = 'cam-status'; return; }
+      camStatusEl.className = 'cam-status show ' + type;
+      camIcoEl.textContent = ICONS[type];
+      camMsgEl.innerHTML = title + (detail ? '<small>' + detail + '</small>' : '');
+    }
+
+    function handGeometry(lms) {
+      let minX = 1, maxX = 0, minY = 1, maxY = 0;
+      for (const p of lms) {
+        if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+      }
+      const m = 0.015;
+      return {
+        size: Math.max(maxX - minX, maxY - minY),
+        clipped: minX < m || maxX > 1 - m || minY < m || maxY > 1 - m
+      };
+    }
+
+    function showIdle() {
+      resultEl.innerText = '--';
+      confValueEl.innerText = '0.0%';
+      confBarEl.style.width = '0%';
+      holdFillEl.style.width = '0%';
+      top3El.innerHTML = '';
+    }
+
+    function renderTop3(probs) {
+      const top = Array.from(probs)
+        .map((p, i) => ({ p, label: CLASSES[i] || ('#' + i) }))
+        .sort((a, b) => b.p - a.p)
+        .slice(0, 3);
+      top3El.innerHTML = top.map(t => {
+        const pct = (t.p * 100).toFixed(1);
+        return `<div class="top3-row"><span>${t.label}</span><div class="bar"><i style="width:${pct}%"></i></div><b>${pct}%</b></div>`;
+      }).join('');
+    }
+
+    function friendlyError(err) {
+      const name = err && err.name;
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') return 'Bạn chưa cho phép dùng camera';
+      if (name === 'NotFoundError') return 'Không tìm thấy camera';
+      if (name === 'NotReadableError') return 'Camera đang được app khác sử dụng';
+      if (!window.isSecureContext) return 'Cần mở trang bằng https hoặc localhost';
+      return 'Lỗi: ' + (err && err.message ? err.message : err);
+    }
+
+    async function toggleCamera() {
+      if (running) { stopCamera(); return; }
+      await init();
+    }
+
+    function stopCamera() {
+      if (camera) camera.stop();
+      const stream = videoEl.srcObject;
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      videoEl.srcObject = null;
+      running = false;
+      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      document.getElementById('placeholder').style.display = '';
+      warningBanner.style.display = 'none';
+      showIdle();
+      startBtn.innerText = 'Bật Webcam & Bắt đầu';
+      setCam(null);
+      setStatus('', 'Đã tắt camera');
+    }
+
+    async function init() {
+      startBtn.disabled = true;
+      setStatus('loading', 'Đang tải model AI...');
+
+      try {
+        if (!mlpModel) mlpModel = await tf.loadLayersModel('./mlp_web_model/model.json');
+
+        if (!hands) {
+          hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1675469240/${file}`
+          });
+          hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.7,
+            selfieMode: true
+          });
+          hands.onResults(onResults);
+        }
+
+        camera = new Camera(videoEl, {
+          onFrame: async () => { if (running) await hands.send({ image: videoEl }); },
+          facingMode: 'user',
+          width: 640,
+          height: 480
+        });
+
+        running = true;
+        setCam('info', 'Đang mở camera…', 'Hãy bấm Cho phép nếu trình duyệt hỏi');
+        lastHandTime = Date.now();
+        noHandSince = Date.now();
+        await camera.start();
+        document.getElementById('placeholder').style.display = 'none';
+        startBtn.innerText = 'Tắt Webcam';
+        setStatus('active', 'Đang nhận diện');
+        setCam('info', 'Hãy giơ một bàn tay vào khung hình', 'Cách camera khoảng 40–60 cm');
+      } catch (err) {
+        running = false;
+        setStatus('error', friendlyError(err));
+        setCam('bad', friendlyError(err), 'Kiểm tra quyền camera trong thanh địa chỉ của trình duyệt rồi thử lại');
+        console.error(err);
+      } finally {
+        startBtn.disabled = false;
+      }
+    }
+
+    function onResults(results) {
+      if (!running) return;
+
+      // Canvas theo đúng kích thước khung hình camera (tránh méo trên điện thoại)
+      if (results.image.width && canvasEl.width !== results.image.width) {
+        canvasEl.width = results.image.width;
+        canvasEl.height = results.image.height;
+      }
+
+      ctx.save();
+      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      ctx.drawImage(results.image, 0, 0, canvasEl.width, canvasEl.height);
+
+      const multiLandmarks = results.multiHandLandmarks;
+
+      if (!multiLandmarks || multiLandmarks.length === 0) {
+        warningBanner.style.display = 'none';
+        showIdle();
+        stableCount = 0;
+        const now0 = Date.now();
+        // chờ ~0.6s mới báo để tránh nhấp nháy khi tay mất dấu thoáng qua
+        if (now0 - lastHandTime > 600) {
+          if (now0 - lastHandTime > 6000) {
+            setCam('warn', 'Vẫn chưa thấy bàn tay nào', 'Thử bật thêm đèn, tránh ngược sáng, dùng nền đơn giản và đưa tay ra giữa khung');
+          } else {
+            setCam('info', 'Hãy giơ một bàn tay vào khung hình', 'Cách camera khoảng 40–60 cm');
+          }
+        }
+        ctx.restore();
+        return;
+      }
+      lastHandTime = Date.now();
+
+      if (multiLandmarks.length > 1) {
+        warningBanner.style.display = 'none';
+        resultEl.innerText = '!';
+        top3El.innerHTML = '';
+        holdFillEl.style.width = '0%';
+        stableCount = 0;
+        setCam('bad', 'Phát hiện 2 bàn tay', 'Hạ một tay xuống, chỉ dùng 1 bàn tay để làm ký hiệu');
+        ctx.restore();
+        return;
+      }
+
+      warningBanner.style.display = 'none';
+      const landmarks = multiLandmarks[0];
+      drawConnectors(ctx, landmarks, HAND_CONNECTIONS, { color: '#8fd0e0', lineWidth: 3 });
+      drawLandmarks(ctx, landmarks, { color: '#ff5b3a', lineWidth: 1, radius: 4 });
+      ctx.restore();
+
+      const geo = handGeometry(landmarks);
+      if (geo.clipped) {
+        resultEl.innerText = '?';
+        top3El.innerHTML = '';
+        holdFillEl.style.width = '0%';
+        stableCount = 0;
+        setCam('warn', 'Bàn tay bị cắt khỏi khung hình', 'Lùi ra xa hơn hoặc dời tay vào giữa để thấy trọn cả bàn tay');
+        return;
+      }
+      if (geo.size < 0.17) {
+        resultEl.innerText = '?';
+        top3El.innerHTML = '';
+        holdFillEl.style.width = '0%';
+        stableCount = 0;
+        setCam('warn', 'Tay đang quá xa camera', 'Đưa tay lại gần hơn (khoảng 40–60 cm)');
+        return;
+      }
+
+      const handedness = results.multiHandedness[0].label;
+      const features = [];
+      for (const lm of landmarks) {
+        const x = handedness === 'Right' ? (1 - lm.x) : lm.x;
+        features.push(x, lm.y, lm.z);
+      }
+
+      const predData = tf.tidy(() => {
+        const input = tf.tensor2d([features], [1, 63]);
+        return mlpModel.predict(input).dataSync();
+      });
+
+      let maxIdx = 0;
+      for (let i = 1; i < predData.length; i++) {
+        if (predData[i] > predData[maxIdx]) maxIdx = i;
+      }
+
+      const conf = predData[maxIdx] * 100;
+      const label = CLASSES[maxIdx] || `Class ${maxIdx}`;
+
+      confValueEl.innerText = conf.toFixed(1) + '%';
+      confBarEl.style.width = conf.toFixed(1) + '%';
+      renderTop3(predData);
+
+      if (conf >= CONF_THRESHOLD) {
+        resultEl.innerText = label;
+        const autoOn = document.getElementById('autoTypeToggle').checked;
+        setCam('ok', 'Nhận diện: <b>' + label + '</b>', autoOn ? 'Giữ yên tay để ghép chữ vào văn bản' : null);
+
+        if (autoOn) {
+          if (label === stableLabel) {
+            stableCount++;
+          } else {
+            stableLabel = label;
+            stableCount = 1;
+          }
+          holdFillEl.style.width = Math.min(100, (stableCount / STABLE_FRAMES) * 100) + '%';
+
+          const now = Date.now();
+          if (stableCount >= STABLE_FRAMES && (now - lastAddedTime > COOLDOWN_MS)) {
+            if (label === 'space') {
+              sentence += ' ';
+            } else if (label === 'del') {
+              sentence = sentence.slice(0, -1);
+            } else {
+              sentence += label;
+            }
+            updateSentenceUI();
+            lastAddedTime = now;
+            stableCount = 0;
+            holdFillEl.style.width = '0%';
+          }
+        } else {
+          holdFillEl.style.width = '0%';
+        }
+      } else {
+        resultEl.innerText = '?';
+        stableCount = 0;
+        holdFillEl.style.width = '0%';
+        setCam('warn', 'AI chưa chắc đây là ký hiệu nào', 'Chỉnh lại ngón tay cho giống hình ASL chuẩn, giữ tay thẳng về phía camera và đủ sáng');
+      }
+    }
+  </script>
+</body>
+</html>
