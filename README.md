@@ -1,8 +1,8 @@
 # ASL AI – Nhận diện chữ cái ngôn ngữ ký hiệu (ASL)
 
-Web chạy hoàn toàn trên trình duyệt, nhận diện bảng chữ cái ASL (A–Z, space, delete) từ camera.
+Web chạy hoàn toàn trên trình duyệt, nhận diện bảng chữ cái ASL (A–Z, `space`, `del`) từ camera.
 
-**Link web:** https://unirescue.github.io/ASL-Sign/  <!-- TODO: thay bằng link GitHub Pages của nhóm -->
+**Link web:** https://<ten-github>.github.io/Web_SignLanguage/  <!-- TODO: thay bằng link GitHub Pages của nhóm -->
 
 ## Nội dung trang web
 1. **Giới thiệu** – tên AI, làm được gì, dành cho ai
@@ -22,3 +22,12 @@ Camera cần `https` hoặc `localhost`, nên không mở trực tiếp file b�
 python -m http.server 8000
 # mở http://localhost:8000
 ```
+
+## Thành viên
+| Họ tên | MSSV | Vai trò |
+|---|---|---|
+| ... | ... | ... |
+
+## Ảnh thành viên
+Ảnh đại diện nằm trong thư mục `avatars/` (`member1.png` … `member5.png`). Hiện đang là ảnh mẫu,
+mỗi bạn thay bằng ảnh của mình, giữ nguyên tên file. Nên dùng ảnh PNG vuông, khoảng 512×512 px.
